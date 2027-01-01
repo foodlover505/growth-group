@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function email() { return request.auth.token.email.lower(); }
+    function owner() { return signedIn() && email() == 'OWNER_EMAIL'; }
+    function member() { return owner() || (signedIn() && exists(/databases/$(database)/documents/access/$(email()))); }
+    function mayUpdate() { return owner() || (member() && get(/databases/$(database)/documents/writers/$(request.auth.uid)).data.ok == true); }
+
+    match /settings/{id} { allow read: if member(); allow write: if member() && id == 'group'; }
+    match /access/{id} { allow read, write: if owner(); }
+    match /writers/{id} { allow read: if member(); allow write: if owner(); }
+    match /asks/{id} { allow read: if member(); allow write: if owner() || (member() && id == request.auth.uid); }
+    match /profiles/{id} { allow read: if member(); allow write: if member() && id == request.auth.uid; }
+    match /updates/{id} { allow read: if member(); allow write: if mayUpdate(); }
+    match /{col}/{id} {
+      allow read, write: if member() && col in ['people', 'meetings', 'studies', 'questions', 'reflections', 'events', 'invites', 'tasks'];
+    }
+  }
+}
